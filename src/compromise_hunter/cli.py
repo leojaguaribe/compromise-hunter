@@ -1,0 +1,119 @@
+"""comp-hunter CLI entrypoint."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import click
+
+from compromise_hunter.analyzers import build_analyzer
+from compromise_hunter.collectors.linux import LinuxCollector
+from compromise_hunter.models import AnalysisResult, HostSnapshot
+from compromise_hunter.reporters.markdown import MarkdownReporter
+
+
+@click.group()
+@click.version_option()
+def main() -> None:
+    """compromise-hunter, authorized host triage assistant."""
+
+
+@main.command()
+@click.option(
+    "--authorized",
+    "authorized_reason",
+    required=True,
+    help='Short authorization reason (e.g., "lab VM, ROE ref. 2026-05-24").',
+)
+@click.option(
+    "--output",
+    "output_file",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="Output JSON file; stdout if omitted.",
+)
+def collect(authorized_reason: str, output_file: Path | None) -> None:
+    """Collect a Linux host snapshot. Stops without --authorized."""
+    if not authorized_reason.strip():
+        raise click.UsageError("--authorized must include a non-empty reason string.")
+    collector = LinuxCollector()
+    snapshot = collector.collect(authorized_reason=authorized_reason)
+    text = json.dumps(snapshot.model_dump(mode="json"), indent=2, default=str)
+    if output_file:
+        output_file.write_text(text, encoding="utf-8")
+        click.echo(f"snapshot written to {output_file}")
+    else:
+        click.echo(text)
+
+
+@main.command()
+@click.option(
+    "--input",
+    "input_file",
+    type=click.Path(path_type=Path, exists=True),
+    required=True,
+)
+@click.option("--analyzer", default="heuristic", type=click.Choice(["heuristic", "anthropic"]))
+def analyze(input_file: Path, analyzer: str) -> None:
+    """Analyze an existing snapshot JSON file; emit analysis JSON."""
+    data = json.loads(input_file.read_text(encoding="utf-8"))
+    snapshot = HostSnapshot(**data)
+    result = build_analyzer(analyzer).analyze(snapshot)
+    click.echo(json.dumps(result.model_dump(mode="json"), indent=2, default=str))
+
+
+@main.command()
+@click.option(
+    "--snapshot",
+    "snapshot_file",
+    type=click.Path(path_type=Path, exists=True),
+    required=True,
+)
+@click.option(
+    "--analysis",
+    "analysis_file",
+    type=click.Path(path_type=Path, exists=True),
+    required=True,
+)
+@click.option("--output", "output_file", type=click.Path(path_type=Path), default=None)
+def report(snapshot_file: Path, analysis_file: Path, output_file: Path | None) -> None:
+    """Render a Markdown report from snapshot and analysis JSON files."""
+    snap = HostSnapshot(**json.loads(snapshot_file.read_text(encoding="utf-8")))
+    ana = AnalysisResult(**json.loads(analysis_file.read_text(encoding="utf-8")))
+    rendered = MarkdownReporter().render(snap, ana)
+    if output_file:
+        output_file.write_text(rendered, encoding="utf-8")
+        click.echo(f"report written to {output_file}")
+    else:
+        click.echo(rendered)
+
+
+@main.command(name="run-all")
+@click.option(
+    "--authorized",
+    "authorized_reason",
+    required=True,
+    help='Short authorization reason (e.g., "lab VM").',
+)
+@click.option("--analyzer", default="heuristic", type=click.Choice(["heuristic", "anthropic"]))
+@click.option("--output", "output_file", type=click.Path(path_type=Path), default=None)
+def run_all(
+    authorized_reason: str,
+    analyzer: str,
+    output_file: Path | None,
+) -> None:
+    """End-to-end: collect, analyze, render Markdown report."""
+    if not authorized_reason.strip():
+        raise click.UsageError("--authorized must include a non-empty reason string.")
+    snapshot = LinuxCollector().collect(authorized_reason=authorized_reason)
+    analysis = build_analyzer(analyzer).analyze(snapshot)
+    rendered = MarkdownReporter().render(snapshot, analysis)
+    if output_file:
+        output_file.write_text(rendered, encoding="utf-8")
+        click.echo(f"report written to {output_file}")
+    else:
+        click.echo(rendered)
+
+
+if __name__ == "__main__":
+    main()

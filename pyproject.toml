@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "compromise-hunter"
+version = "0.1.0"
+description = "Authorized triage assistant for suspected host compromise. Read-only collectors, heuristic and AI analyzers, Markdown reports."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+    { name = "Leonardo Jaguaribe", email = "leojaguaribe@gmail.com" },
+]
+keywords = ["dfir", "incident-response", "threat-hunting", "linux", "ai", "triage"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Security",
+]
+dependencies = [
+    "click>=8.1",
+    "pydantic>=2.7",
+]
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=0.30"]
+dev = [
+    "pytest>=8.0",
+    "mypy>=1.10",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+comp-hunter = "compromise_hunter.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/leojaguaribe/compromise-hunter"
+Repository = "https://github.com/leojaguaribe/compromise-hunter"
+Issues = "https://github.com/leojaguaribe/compromise-hunter/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

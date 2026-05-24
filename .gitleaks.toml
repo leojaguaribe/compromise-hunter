@@ -1,0 +1,38 @@
+# gitleaks configuration for compromise-hunter
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "opsec-institutional-markers"
+description = "Institutional markers that must not appear in this public repository"
+regex = '''(?i)(ENaDCiber|ComDCiber|EBNet|ava\.enadciber|Ex[eé]rcito Brasileiro|Vanguarda)'''
+tags = ["opsec", "leojaguaribe-portfolio"]
+
+[[rules]]
+id = "opsec-camouflage-email"
+description = "Camouflage account email must never appear"
+regex = '''redredjaguar0@gmail\.com'''
+tags = ["opsec", "leojaguaribe-portfolio"]
+
+[allowlist]
+description = "Allowed patterns inside this repository"
+regexes = [
+    '''127\.0\.0\.1''',
+    '''0\.0\.0\.0''',
+    '''localhost''',
+    '''example\.(com|org|net)''',
+]
+paths = [
+    '''\.gitleaks\.toml''',
+    '''\.venv/''',
+    '''venv/''',
+    '''\.mypy_cache/''',
+    '''\.pytest_cache/''',
+    '''\.ruff_cache/''',
+    '''__pycache__/''',
+    '''\.git/''',
+    '''dist/''',
+    '''build/''',
+    '''.*\.egg-info/''',
+]
