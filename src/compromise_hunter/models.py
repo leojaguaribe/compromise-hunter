@@ -32,7 +32,14 @@ class UserRow(BaseModel):
 
 
 class PersistenceRow(BaseModel):
-    kind: Literal["cron", "systemd", "user-cron"]
+    kind: Literal[
+        "cron",
+        "systemd",
+        "user-cron",
+        "scheduled-task",
+        "registry-run",
+        "service",
+    ]
     owner: str
     path: str
     content_preview: str = ""

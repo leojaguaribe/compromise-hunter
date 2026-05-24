@@ -1,8 +1,9 @@
-"""Smoke tests for v0.1.0.
+"""Smoke tests for v0.2.0.
 
-Subprocess calls in the Linux collector are not exercised here so the suite
-runs on any platform. We test models, the heuristic analyzer, the Markdown
-reporter, and the CLI scope gate.
+Subprocess calls in the Linux and Windows collectors are not exercised here so
+the suite runs on any platform. We test models, the heuristic analyzer (with
+Linux and Windows rules), the Markdown reporter, the CLI scope gate, and the
+collector factory `detect_collector`.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from compromise_hunter import __version__
 from compromise_hunter.analyzers import build_analyzer
 from compromise_hunter.analyzers.heuristic import HeuristicAnalyzer
 from compromise_hunter.cli import main
+from compromise_hunter.collectors import LinuxCollector, WindowsCollector, detect_collector
 from compromise_hunter.models import (
     AnalysisResult,
     FilesystemRow,
@@ -27,7 +29,7 @@ from compromise_hunter.reporters.markdown import MarkdownReporter
 
 
 def test_version() -> None:
-    assert __version__ == "0.1.0"
+    assert __version__ == "0.2.0"
 
 
 def test_build_analyzer_heuristic() -> None:
@@ -129,3 +131,90 @@ def test_cli_collect_rejects_blank_authorized() -> None:
     result = runner.invoke(main, ["collect", "--authorized", "   "])
     assert result.exit_code != 0
     assert "non-empty" in result.output.lower()
+
+
+def test_detect_collector_linux_override() -> None:
+    collector = detect_collector("linux")
+    assert isinstance(collector, LinuxCollector)
+
+
+def test_detect_collector_windows_override() -> None:
+    collector = detect_collector("windows")
+    assert isinstance(collector, WindowsCollector)
+
+
+def test_detect_collector_win32_override() -> None:
+    collector = detect_collector("win32")
+    assert isinstance(collector, WindowsCollector)
+
+
+def test_detect_collector_unknown_platform_raises() -> None:
+    with pytest.raises(RuntimeError, match="No collector available"):
+        detect_collector("plan9")
+
+
+def test_persistence_row_accepts_windows_kinds() -> None:
+    PersistenceRow(kind="scheduled-task", owner="system", path="\\Microsoft\\Test")
+    PersistenceRow(kind="registry-run", owner="HKLM", path="HKLM:\\...\\Run\\Updater")
+    PersistenceRow(kind="service", owner="LocalSystem", path="MyService: C:\\bin\\srv.exe")
+
+
+def test_heuristic_flags_process_from_windows_temp() -> None:
+    snap = HostSnapshot(
+        hostname="lab-win",
+        collected_at=datetime.now(UTC),
+        authorized_reason="test",
+        processes=[
+            ProcessRow(
+                pid=4242,
+                ppid=1,
+                user="",
+                etime="",
+                cmd="C:\\Users\\alice\\AppData\\Local\\Temp\\beacon.exe",
+            ),
+        ],
+    )
+    result = HeuristicAnalyzer().analyze(snap)
+    assert any(f.category == "processes" and f.severity == "high" for f in result.findings)
+
+
+def test_heuristic_flags_service_with_nonstandard_path() -> None:
+    snap = HostSnapshot(
+        hostname="lab-win",
+        collected_at=datetime.now(UTC),
+        authorized_reason="test",
+        persistence=[
+            PersistenceRow(
+                kind="service",
+                owner="LocalSystem",
+                path="ShadyService: C:\\Users\\Public\\srv.exe",
+                content_preview="state=Running, start=Auto",
+            )
+        ],
+    )
+    result = HeuristicAnalyzer().analyze(snap)
+    assert any(
+        f.category == "persistence" and "non-standard" in f.title
+        for f in result.findings
+    )
+
+
+def test_heuristic_does_not_flag_service_in_system32() -> None:
+    snap = HostSnapshot(
+        hostname="lab-win",
+        collected_at=datetime.now(UTC),
+        authorized_reason="test",
+        persistence=[
+            PersistenceRow(
+                kind="service",
+                owner="LocalSystem",
+                path='LegitService: "C:\\Windows\\System32\\svchost.exe -k netsvcs"',
+                content_preview="state=Running, start=Auto",
+            )
+        ],
+    )
+    result = HeuristicAnalyzer().analyze(snap)
+    assert not any(
+        f.category == "persistence" and "non-standard" in f.title
+        for f in result.findings
+    )

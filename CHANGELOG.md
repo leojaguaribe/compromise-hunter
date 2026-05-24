@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.2.0] (2026-05-24, second release on same day)
+
+### Added
+
+- `WindowsCollector` under `src/compromise_hunter/collectors/windows.py`. Read-only PowerShell wrappers covering five categories: processes (`Get-CimInstance Win32_Process`), network sockets (`Get-NetTCPConnection`), users (logged-on user from `Win32_ComputerSystem`), persistence (scheduled tasks via `Get-ScheduledTask`, registry Run/RunOnce keys at HKLM and HKCU, services via `Get-CimInstance Win32_Service` filtered to Auto-start or Running), and recent files in `C:\Windows\Temp`, `C:\Temp`, and per-user `AppData\Local\Temp`.
+- `detect_collector` factory in `src/compromise_hunter/collectors/__init__.py` that picks the right collector based on `sys.platform`, with an optional override accepting `linux`, `linux2`, `win32`, or `windows`.
+- CLI `collect` and `run-all` commands now expose `--platform [auto|linux|windows]`, defaulting to `auto`.
+- `PersistenceRow.kind` Literal extended to include `scheduled-task`, `registry-run`, and `service` for Windows persistence categories.
+- Heuristic analyzer extended with Windows rules: process executing from temporary directories (`C:\Windows\Temp`, `C:\Temp`, `AppData\Local\Temp`, `C:\Users\Public`), and service with non-standard binary path (anything outside `System32`, `SysWOW64`, `Program Files`, `Program Files (x86)`).
+- Smoke suite extended with 8 new tests covering `detect_collector` overrides, Windows persistence kinds, and Windows-flavored heuristic rules.
+
+### Constraints inherited from v0.1.0
+
+- Hard scope gate (`--authorized "<reason>"`) on every active command.
+- Read-only by design across both Linux and Windows collectors.
+- Anthropic analyzer remains opt-in via `--analyzer anthropic` plus `ANTHROPIC_API_KEY`.
+
 ## [0.1.0] (2026-05-24, first public release)
 
 ### Added

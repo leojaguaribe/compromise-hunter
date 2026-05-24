@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "compromise-hunter"
-version = "0.1.0"
+version = "0.2.0"
 description = "Authorized triage assistant for suspected host compromise. Read-only collectors, heuristic and AI analyzers, Markdown reports."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,12 +12,13 @@ license = { text = "MIT" }
 authors = [
     { name = "Leonardo Jaguaribe", email = "leojaguaribe@gmail.com" },
 ]
-keywords = ["dfir", "incident-response", "threat-hunting", "linux", "ai", "triage"]
+keywords = ["dfir", "incident-response", "threat-hunting", "linux", "windows", "ai", "triage"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Information Technology",
     "License :: OSI Approved :: MIT License",
     "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Topic :: Security",

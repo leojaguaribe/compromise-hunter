@@ -7,9 +7,15 @@ from pathlib import Path
 import click
 
 from compromise_hunter.analyzers import build_analyzer
-from compromise_hunter.collectors.linux import LinuxCollector
+from compromise_hunter.collectors import detect_collector
 from compromise_hunter.models import AnalysisResult, HostSnapshot
 from compromise_hunter.reporters.markdown import MarkdownReporter
+
+PLATFORM_CHOICES = ["auto", "linux", "windows"]
+
+
+def _platform_override(platform: str) -> str | None:
+    return None if platform == "auto" else platform
 
 
 @click.group()
@@ -26,17 +32,24 @@ def main() -> None:
     help='Short authorization reason (e.g., "lab VM, ROE ref. 2026-05-24").',
 )
 @click.option(
+    "--platform",
+    "platform_flag",
+    type=click.Choice(PLATFORM_CHOICES),
+    default="auto",
+    help='Platform to collect from. Defaults to "auto" (uses the host platform).',
+)
+@click.option(
     "--output",
     "output_file",
     type=click.Path(path_type=Path),
     default=None,
     help="Output JSON file; stdout if omitted.",
 )
-def collect(authorized_reason: str, output_file: Path | None) -> None:
-    """Collect a Linux host snapshot. Stops without --authorized."""
+def collect(authorized_reason: str, platform_flag: str, output_file: Path | None) -> None:
+    """Collect a host snapshot. Stops without --authorized."""
     if not authorized_reason.strip():
         raise click.UsageError("--authorized must include a non-empty reason string.")
-    collector = LinuxCollector()
+    collector = detect_collector(_platform_override(platform_flag))
     snapshot = collector.collect(authorized_reason=authorized_reason)
     text = json.dumps(snapshot.model_dump(mode="json"), indent=2, default=str)
     if output_file:
@@ -95,17 +108,26 @@ def report(snapshot_file: Path, analysis_file: Path, output_file: Path | None) -
     required=True,
     help='Short authorization reason (e.g., "lab VM").',
 )
+@click.option(
+    "--platform",
+    "platform_flag",
+    type=click.Choice(PLATFORM_CHOICES),
+    default="auto",
+    help='Platform to collect from. Defaults to "auto".',
+)
 @click.option("--analyzer", default="heuristic", type=click.Choice(["heuristic", "anthropic"]))
 @click.option("--output", "output_file", type=click.Path(path_type=Path), default=None)
 def run_all(
     authorized_reason: str,
+    platform_flag: str,
     analyzer: str,
     output_file: Path | None,
 ) -> None:
     """End-to-end: collect, analyze, render Markdown report."""
     if not authorized_reason.strip():
         raise click.UsageError("--authorized must include a non-empty reason string.")
-    snapshot = LinuxCollector().collect(authorized_reason=authorized_reason)
+    collector = detect_collector(_platform_override(platform_flag))
+    snapshot = collector.collect(authorized_reason=authorized_reason)
     analysis = build_analyzer(analyzer).analyze(snapshot)
     rendered = MarkdownReporter().render(snapshot, analysis)
     if output_file:

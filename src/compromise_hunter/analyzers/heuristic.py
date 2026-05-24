@@ -6,7 +6,38 @@ from datetime import UTC, datetime, timedelta
 from compromise_hunter.analyzers.base import Analyzer
 from compromise_hunter.models import AnalysisResult, Finding, HostSnapshot
 
-SUSPICIOUS_PATHS = ("/tmp/", "/var/tmp/", "/dev/shm/")
+SUSPICIOUS_PATHS = (
+    "/tmp/",
+    "/var/tmp/",
+    "/dev/shm/",
+    "\\Temp\\",
+    "\\AppData\\Local\\Temp\\",
+    "\\Users\\Public\\",
+    "C:\\Temp\\",
+)
+
+# Service paths considered standard on Windows. Anything outside these starts
+# the conversation, but does not by itself imply compromise.
+WINDOWS_STANDARD_SERVICE_DIRS = (
+    "c:\\windows\\system32\\",
+    "c:\\windows\\syswow64\\",
+    "c:\\program files\\",
+    "c:\\program files (x86)\\",
+)
+
+
+def _is_suspicious_path(text: str) -> bool:
+    if not text:
+        return False
+    normalized = text.lower()
+    return any(token.lower() in normalized for token in SUSPICIOUS_PATHS)
+
+
+def _service_path_is_nonstandard(path: str) -> bool:
+    if not path:
+        return False
+    normalized = path.lower().lstrip("\"' ")
+    return not any(normalized.startswith(prefix) for prefix in WINDOWS_STANDARD_SERVICE_DIRS)
 
 
 class HeuristicAnalyzer(Analyzer):
@@ -17,6 +48,7 @@ class HeuristicAnalyzer(Analyzer):
         findings.extend(self._processes_from_tmp(snapshot))
         findings.extend(self._recent_persistence(snapshot))
         findings.extend(self._suspicious_filesystem(snapshot))
+        findings.extend(self._suspicious_services(snapshot))
         summary = (
             f"Heuristic analysis of {snapshot.hostname or 'unknown host'} produced "
             f"{len(findings)} findings."
@@ -31,7 +63,7 @@ class HeuristicAnalyzer(Analyzer):
     def _processes_from_tmp(self, snap: HostSnapshot) -> list[Finding]:
         out: list[Finding] = []
         for p in snap.processes:
-            if any(token in p.cmd for token in SUSPICIOUS_PATHS):
+            if _is_suspicious_path(p.cmd):
                 out.append(
                     Finding(
                         category="processes",
@@ -84,6 +116,29 @@ class HeuristicAnalyzer(Analyzer):
                         recommended_action=(
                             "Compute hash, check against known-bad databases, "
                             "preserve for forensic analysis if anomalous."
+                        ),
+                    )
+                )
+        return out
+
+    def _suspicious_services(self, snap: HostSnapshot) -> list[Finding]:
+        out: list[Finding] = []
+        for entry in snap.persistence:
+            if entry.kind != "service":
+                continue
+            # WindowsCollector formats `path` as "ServiceName: <PathName>".
+            _, _, path_value = entry.path.partition(":")
+            path_value = path_value.strip()
+            if path_value and _service_path_is_nonstandard(path_value):
+                out.append(
+                    Finding(
+                        category="persistence",
+                        severity="medium",
+                        title=f"Service with non-standard binary path: {entry.path}",
+                        evidence=f"owner={entry.owner}; {entry.content_preview}",
+                        recommended_action=(
+                            "Confirm the service is approved; verify binary signature; "
+                            "compare against change management records."
                         ),
                     )
                 )
