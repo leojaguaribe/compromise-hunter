@@ -29,7 +29,7 @@ from compromise_hunter.reporters.markdown import MarkdownReporter
 
 
 def test_version() -> None:
-    assert __version__ == "0.3.0"
+    assert __version__ == "0.3.1"
 
 
 def test_build_analyzer_heuristic() -> None:
@@ -231,6 +231,72 @@ def test_cve_correlation_analyzer_without_dir_returns_empty() -> None:
     assert result.analyzed_by == "cve-correlation"
     assert result.findings == []
     assert "skipped" in result.summary.lower()
+
+
+def test_sanitizer_masks_credentials_in_process_cmd() -> None:
+    from compromise_hunter.analyzers.sanitizer import sanitize_snapshot
+
+    snap = HostSnapshot(
+        hostname="lab",
+        collected_at=datetime.now(UTC),
+        authorized_reason="test",
+        processes=[
+            ProcessRow(
+                pid=1,
+                ppid=0,
+                user="root",
+                etime="00:01",
+                cmd="/usr/bin/mysql --password=hunter2 -h db.example.com",
+            )
+        ],
+    )
+    sanitized = sanitize_snapshot(snap)
+    assert "hunter2" not in sanitized.processes[0].cmd
+    assert "REDACTED" in sanitized.processes[0].cmd
+    assert "hunter2" in snap.processes[0].cmd
+
+
+def test_sanitizer_masks_user_paths() -> None:
+    from compromise_hunter.analyzers.sanitizer import sanitize_snapshot
+
+    snap = HostSnapshot(
+        hostname="my-laptop",
+        collected_at=datetime.now(UTC),
+        authorized_reason="test",
+        processes=[
+            ProcessRow(
+                pid=1,
+                ppid=0,
+                user="alice",
+                etime="00:01",
+                cmd="C:\\Users\\alice\\AppData\\Local\\Temp\\foo.exe",
+            ),
+            ProcessRow(
+                pid=2,
+                ppid=0,
+                user="bob",
+                etime="00:01",
+                cmd="/home/bob/scripts/launch.sh",
+            ),
+        ],
+    )
+    sanitized = sanitize_snapshot(snap)
+    assert sanitized.hostname == "<REDACTED_HOSTNAME>"
+    assert "alice" not in sanitized.processes[0].cmd
+    assert "<USER>" in sanitized.processes[0].cmd
+    assert "bob" not in sanitized.processes[1].cmd
+    assert "<USER>" in sanitized.processes[1].cmd
+    # Original untouched.
+    assert "alice" in snap.processes[0].cmd
+
+
+def test_sanitizer_masks_anthropic_api_key() -> None:
+    from compromise_hunter.analyzers.sanitizer import sanitize_text
+
+    raw = "ANTHROPIC_API_KEY=sk-ant-AAAA1111BBBB2222CCCC3333DDDD"
+    out = sanitize_text(raw)
+    assert "sk-ant-AAAA" not in out
+    assert "REDACTED" in out
 
 
 def test_cve_correlation_analyzer_with_synthetic_cards(tmp_path: object) -> None:

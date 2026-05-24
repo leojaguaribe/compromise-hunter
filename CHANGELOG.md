@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.3.1] (2026-05-24, privacy hardening)
+
+### Added
+
+- `src/compromise_hunter/analyzers/sanitizer.py`: snapshot sanitizer that masks credential patterns (`--password=`, `Bearer <token>`, `aws_secret_access_key`, AKIA, sk-ant, sk-, ghp_, glpat-, generic `api[_-]?key=`), user paths (`/home/<user>/`, `/Users/<user>/`, `C:\Users\<user>\`), and hostname.
+- `AnthropicAnalyzer` now sanitizes the snapshot before sending it to the Anthropic API by default. Operators can override with `--allow-cloud-pii` when they have explicit data-sharing authorization. The analysis summary always declares which mode ran (privacy note appended).
+- CLI `analyze` and `run-all` accept `--allow-cloud-pii`.
+- `SECURITY.md` with coordinated disclosure policy.
+
+### Tests
+
+- Three new tests cover sanitization of process command credentials, sanitization of Windows / Linux user paths, and sanitization of Anthropic API key patterns. Total smoke suite now 22 tests.
+
+### Why
+
+Closes an audit finding from 2026-05-24 where snapshot data containing credentials in command lines and PII in user paths was forwarded verbatim to Anthropic. Sanitization is on by default; opt-out is logged.
+
 ## [0.3.0] (2026-05-24, third release on same day)
 
 ### Added

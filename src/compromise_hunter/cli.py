@@ -78,11 +78,27 @@ def collect(authorized_reason: str, platform_flag: str, output_file: Path | None
     default=None,
     help="Directory of CVE cards for the cve-correlation analyzer.",
 )
-def analyze(input_file: Path, analyzer: str, cards_dir: Path | None) -> None:
+@click.option(
+    "--allow-cloud-pii",
+    is_flag=True,
+    help=(
+        "Disable snapshot sanitization before sending to the Anthropic API. "
+        "By default credentials, user paths, and hostname are masked. "
+        "Use only if you have explicit data-sharing authorization."
+    ),
+)
+def analyze(
+    input_file: Path,
+    analyzer: str,
+    cards_dir: Path | None,
+    allow_cloud_pii: bool,
+) -> None:
     """Analyze an existing snapshot JSON file; emit analysis JSON."""
     data = json.loads(input_file.read_text(encoding="utf-8"))
     snapshot = HostSnapshot(**data)
-    result = build_analyzer(analyzer, cards_dir=cards_dir).analyze(snapshot)
+    result = build_analyzer(
+        analyzer, cards_dir=cards_dir, allow_cloud_pii=allow_cloud_pii
+    ).analyze(snapshot)
     click.echo(json.dumps(result.model_dump(mode="json"), indent=2, default=str))
 
 
@@ -138,12 +154,21 @@ def report(snapshot_file: Path, analysis_file: Path, output_file: Path | None) -
     default=None,
     help="Directory of CVE cards for the cve-correlation analyzer.",
 )
+@click.option(
+    "--allow-cloud-pii",
+    is_flag=True,
+    help=(
+        "Disable snapshot sanitization before sending to the Anthropic API. "
+        "Default is to mask credentials, user paths, and hostname."
+    ),
+)
 @click.option("--output", "output_file", type=click.Path(path_type=Path), default=None)
 def run_all(
     authorized_reason: str,
     platform_flag: str,
     analyzer: str,
     cards_dir: Path | None,
+    allow_cloud_pii: bool,
     output_file: Path | None,
 ) -> None:
     """End-to-end: collect, analyze, render Markdown report."""
@@ -151,7 +176,9 @@ def run_all(
         raise click.UsageError("--authorized must include a non-empty reason string.")
     collector = detect_collector(_platform_override(platform_flag))
     snapshot = collector.collect(authorized_reason=authorized_reason)
-    analysis = build_analyzer(analyzer, cards_dir=cards_dir).analyze(snapshot)
+    analysis = build_analyzer(
+        analyzer, cards_dir=cards_dir, allow_cloud_pii=allow_cloud_pii
+    ).analyze(snapshot)
     rendered = MarkdownReporter().render(snapshot, analysis)
     if output_file:
         output_file.write_text(rendered, encoding="utf-8")

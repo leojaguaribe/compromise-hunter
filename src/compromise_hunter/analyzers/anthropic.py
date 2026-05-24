@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import BaseModel, Field, ValidationError
 
 from compromise_hunter.analyzers.base import Analyzer
+from compromise_hunter.analyzers.sanitizer import sanitize_snapshot
 from compromise_hunter.models import AnalysisResult, Finding, HostSnapshot, Severity
 
 SYSTEM_PROMPT = """You are an incident response analyst.
@@ -43,7 +44,7 @@ _VALID_SEVERITIES: set[Severity] = {"info", "low", "medium", "high", "critical"}
 class AnthropicAnalyzer(Analyzer):
     name = "anthropic"
 
-    def __init__(self, model: str = "claude-haiku-4-5") -> None:
+    def __init__(self, model: str = "claude-haiku-4-5", allow_cloud_pii: bool = False) -> None:
         try:
             from anthropic import Anthropic  # type: ignore[import-not-found]
         except ImportError as exc:
@@ -55,9 +56,25 @@ class AnthropicAnalyzer(Analyzer):
             raise RuntimeError("ANTHROPIC_API_KEY environment variable is not set")
         self._client: Any = Anthropic(api_key=api_key)
         self.model = model
+        self.allow_cloud_pii = allow_cloud_pii
 
     def analyze(self, snapshot: HostSnapshot) -> AnalysisResult:
-        payload = snapshot.model_dump(mode="json")
+        if self.allow_cloud_pii:
+            sent_snapshot = snapshot
+            pii_note = (
+                "WARNING: snapshot was sent to the Anthropic API without "
+                "sanitization (operator passed --allow-cloud-pii). The "
+                "snapshot may have contained credentials and PII."
+            )
+        else:
+            sent_snapshot = sanitize_snapshot(snapshot)
+            pii_note = (
+                "Snapshot was sanitized before being sent to the Anthropic API "
+                "(credentials masked, user paths replaced with <USER>, hostname "
+                "replaced with <REDACTED_HOSTNAME>)."
+            )
+
+        payload = sent_snapshot.model_dump(mode="json")
         message = self._client.messages.create(
             model=self.model,
             max_tokens=1024,
@@ -77,11 +94,16 @@ class AnthropicAnalyzer(Analyzer):
                     recommended_action=f.recommended_action,
                 )
             )
+        summary = (
+            f"{parsed.summary}\n\n[Privacy] {pii_note}"
+            if parsed.summary
+            else f"[Privacy] {pii_note}"
+        )
         return AnalysisResult(
             snapshot_hostname=snapshot.hostname,
             analyzed_by=self.name,
             findings=findings,
-            summary=parsed.summary,
+            summary=summary,
         )
 
 
