@@ -29,7 +29,7 @@ from compromise_hunter.reporters.markdown import MarkdownReporter
 
 
 def test_version() -> None:
-    assert __version__ == "0.2.0"
+    assert __version__ == "0.3.0"
 
 
 def test_build_analyzer_heuristic() -> None:
@@ -218,3 +218,59 @@ def test_heuristic_does_not_flag_service_in_system32() -> None:
         f.category == "persistence" and "non-standard" in f.title
         for f in result.findings
     )
+
+
+def test_cve_correlation_analyzer_without_dir_returns_empty() -> None:
+    analyzer = build_analyzer("cve-correlation")
+    snap = HostSnapshot(
+        hostname="lab",
+        collected_at=datetime.now(UTC),
+        authorized_reason="test",
+    )
+    result = analyzer.analyze(snap)
+    assert result.analyzed_by == "cve-correlation"
+    assert result.findings == []
+    assert "skipped" in result.summary.lower()
+
+
+def test_cve_correlation_analyzer_with_synthetic_cards(tmp_path: object) -> None:
+    from pathlib import Path
+
+    assert isinstance(tmp_path, Path)
+    cards_dir = tmp_path / "cards"
+    cards_dir.mkdir()
+    card_text = (
+        "---\n"
+        "cve_id: CVE-2099-9999\n"
+        "cvss: 9.8\n"
+        "severity: critical\n"
+        "vendor: Acme\n"
+        "product: acme-server\n"
+        "affected_versions:\n"
+        "  - 1.0.0\n"
+        "kev: false\n"
+        "sources:\n"
+        "  - https://example.com/cve-2099-9999\n"
+        "---\n\n"
+        "# Summary\n\nTest card.\n"
+    )
+    (cards_dir / "cve-2099-9999.md").write_text(card_text, encoding="utf-8")
+
+    snap = HostSnapshot(
+        hostname="lab",
+        collected_at=datetime.now(UTC),
+        authorized_reason="test",
+        processes=[
+            ProcessRow(
+                pid=1,
+                ppid=0,
+                user="root",
+                etime="00:01",
+                cmd="/usr/local/bin/acme-server --port 9000",
+            )
+        ],
+    )
+    analyzer = build_analyzer("cve-correlation", cards_dir=cards_dir)
+    result = analyzer.analyze(snap)
+    assert any(f.category == "cve-correlation" for f in result.findings)
+    assert any("CVE-2099-9999" in f.title for f in result.findings)

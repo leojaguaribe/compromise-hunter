@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.3.0] (2026-05-24, third release on same day)
+
+### Added
+
+- `correlation/` package: `CveCard` Pydantic model, `load_cards()` loader for YAML-frontmatter Markdown cards, `correlate()` substring matcher across snapshot processes and persistence entries.
+- `analyzers/cve_correlation.py` with `CveCorrelationAnalyzer`. Cross-references the host snapshot against a CVE card catalog (compatible with `cve-zerolag`'s `cards/` schema). Produces `cve-correlation` category findings with the matched keyword, the source row, and the CVE metadata.
+- CLI `analyze` and `run-all` gain `--analyzer cve-correlation` plus `--cards-dir <path>`.
+- `pyyaml` added as a runtime dependency; `types-PyYAML` added to the dev extra.
+- Smoke suite extended to 19 tests (added empty-dir behavior and synthetic-card correlation tests).
+
+### Honesty note
+
+The correlation is substring-based: a match means the observed string mentions a product or vendor declared in a card, not that the host is exploitable. The Finding's recommended action explicitly tells the responder to verify the exact version before treating as actionable. v0.4.0 will move toward CPE-style version matching for higher precision.
+
+### Constraints inherited from v0.2.0
+
+- Authorized scope is a hard gate on every active command.
+- Read-only by design across both Linux and Windows collectors.
+- Anthropic analyzer remains opt-in.
+
 ## [0.2.0] (2026-05-24, second release on same day)
 
 ### Added
